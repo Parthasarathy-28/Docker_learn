@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOXO</title>
+<style>
+:root{--bg:#14112b;--tile:#221d45;--text:#f3f0ff;--muted:#a59fcb;--x:#ff4f8b;--o:#35e0d0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--text);font-family:"Trebuchet MS",system-ui,sans-serif}
+main{width:min(100%,380px);text-align:center}
+h1{font-size:3.4rem;letter-spacing:.08em}
+h1 span:nth-child(odd){color:var(--x)}
+h1 span:nth-child(even){color:var(--o)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:var(--tile);border-radius:10px}
+button:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+.row{display:flex;gap:8px;margin:14px 0}
+.row>*{flex:1;padding:10px}
+.mode[aria-pressed="true"]{background:var(--text);color:var(--bg);font-weight:bold}
+.score{background:var(--tile);border-radius:10px;color:var(--muted)}
+.score b{display:block;font-size:1.8rem;color:var(--text)}
+#status{min-height:1.5em;font-size:1.15rem}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.cell{aspect-ratio:1;font-size:clamp(3rem,18vw,4.5rem);font-weight:bold;line-height:1}
+.cell:disabled{cursor:default}
+.X{color:var(--x);text-shadow:0 0 16px var(--x)}
+.O{color:var(--o);text-shadow:0 0 16px var(--o)}
+.win{background:#43397f}
+</style>
+</head>
+<body>
+<main>
+  <h1><span>X</span><span>O</span><span>X</span><span>O</span></h1>
+
+  <div class="row">
+    <button class="mode" data-mode="pvp" aria-pressed="true">2 players</button>
+    <button class="mode" data-mode="cpu" aria-pressed="false">Vs computer</button>
+  </div>
+
+  <div class="row">
+    <div class="score">X<b id="sX">0</b></div>
+    <div class="score">Draws<b id="sD">0</b></div>
+    <div class="score">O<b id="sO">0</b></div>
+  </div>
+
+  <p id="status" aria-live="polite"></p>
+  <div id="board"></div>
+
+  <div class="row">
+    <button id="again">New round</button>
+    <button id="reset">Reset scores</button>
+  </div>
+</main>
+
+<script>
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const $ = id => document.getElementById(id);
+let board, turn, over, timer, starter = "X", mode = "pvp";
+let scores = { X: 0, O: 0, D: 0 };
+
+const cells = Array.from({ length: 9 }, (_, i) => {
+  const b = document.createElement("button");
+  b.className = "cell";
+  b.onclick = () => {
+    if (mode === "cpu" && turn === "O") return;
+    play(i);
+  };
+  $("board").appendChild(b);
+  return b;
+});
+
+const winLine = () => LINES.find(([a, b, c]) => board[a] && board[a] === board[b] && board[a] === board[c]);
+
+function newRound() {
+  clearTimeout(timer);
+  board = Array(9).fill("");
+  turn = mode === "cpu" ? "X" : starter;
+  over = false;
+  render();
+}
+
+function play(i) {
+  if (over || board[i]) return;
+  board[i] = turn;
+  const line = winLine();
+  if (line || board.every(Boolean)) {
+    over = true;
+    scores[line ? turn : "D"]++;
+    starter = starter === "X" ? "O" : "X";
+    render(line);
+    return;
+  }
+  turn = turn === "X" ? "O" : "X";
+  render();
+  if (mode === "cpu" && turn === "O") timer = setTimeout(() => play(cpuMove()), 400);
+}
+
+// Win if possible, else block, else centre, corner, edge
+function cpuMove() {
+  for (const p of ["O", "X"]) {
+    for (const line of LINES) {
+      const empty = line.filter(i => !board[i]);
+      if (empty.length === 1 && line.filter(i => board[i] === p).length === 2) return empty[0];
+    }
+  }
+  if (!board[4]) return 4;
+  const pick = list => {
+    const free = list.filter(i => !board[i]);
+    return free[Math.floor(Math.random() * free.length)];
+  };
+  return pick([0,2,6,8]) ?? pick([1,3,5,7]);
+}
+
+function render(line) {
+  cells.forEach((c, i) => {
+    c.textContent = board[i];
+    c.className = "cell " + board[i] + (line?.includes(i) ? " win" : "");
+    c.disabled = over || !!board[i];
+    c.setAttribute("aria-label", `Square ${i + 1}: ${board[i] || "empty"}`);
+  });
+  $("status").textContent = line ? `${turn} wins!` : over ? "It's a draw." : `${turn}'s turn`;
+  for (const k of ["X", "O", "D"]) $("s" + k).textContent = scores[k];
+}
+
+function resetScores() {
+  scores = { X: 0, O: 0, D: 0 };
+  starter = "X";
+  newRound();
+}
+
+document.querySelectorAll(".mode").forEach(btn => btn.onclick = () => {
+  mode = btn.dataset.mode;
+  document.querySelectorAll(".mode").forEach(b => b.setAttribute("aria-pressed", b === btn));
+  resetScores();
+});
+
+$("again").onclick = newRound;
+$("reset").onclick = resetScores;
+newRound();
+</script>
+</body>
+</html>
